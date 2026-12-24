@@ -43,13 +43,13 @@ public static class PrintService
     {
         var document = InvoiceDocument(invoice, charges, paper);
         if (preview) { new DocumentPreviewWindow(document, $"معاينة {invoice.Number}", paper) { Owner = owner }.ShowDialog(); return; }
-        var dialog = new PrintDialog(); if (dialog.ShowDialog() == true) dialog.PrintDocument(document.DocumentPaginator, $"فاتورة {invoice.Number}");
+        var dialog = new PrintDialog(); if (dialog.ShowDialog() == true) dialog.PrintDocument(((IDocumentPaginatorSource)document).DocumentPaginator, $"فاتورة {invoice.Number}");
     }
     public static void PrintInstallmentReceipt(InstallmentRow row, decimal paid, string receiptNumber, Window? owner)
     {
         var doc = BaseDocument("A5"); doc.Blocks.Add(Text(Database.Setting("storeName", "مؤسسة التاجر"), 19, true, TextAlignment.Center)); doc.Blocks.Add(Text("إيصال سداد قسط", 17, true, TextAlignment.Center));
         doc.Blocks.Add(Text($"رقم الإيصال: {receiptNumber} — التاريخ: {DateTime.Today:yyyy-MM-dd}\nاستلمنا من السيد/ة: {row.CustomerName}\nمبلغ وقدره: {paid:N2} جنيه مصري\nوذلك عن القسط رقم {row.Number} من الفاتورة {row.InvoiceNumber}.\nالمتبقي من القسط: {Math.Max(0,row.Remaining-paid):N2} ج.م\n\nتوقيع المستلم: ....................\nختم المؤسسة: ....................\n\nAL-TAJER PRO — م/ وائل الجمال — 01222355769", 13));
-        if (new DocumentPreviewWindow(doc, "إيصال سداد قسط", "A5") { Owner = owner }.ShowDialog() == true) { var dialog = new PrintDialog(); if (dialog.ShowDialog() == true) dialog.PrintDocument(doc.DocumentPaginator, receiptNumber); }
+        if (new DocumentPreviewWindow(doc, "إيصال سداد قسط", "A5") { Owner = owner }.ShowDialog() == true) { var dialog = new PrintDialog(); if (dialog.ShowDialog() == true) dialog.PrintDocument(((IDocumentPaginatorSource)doc).DocumentPaginator, receiptNumber); }
     }
 }
 
@@ -61,6 +61,6 @@ public sealed class DocumentPreviewWindow : Window
         _document = document; _paper = paper; Title = title; Width = 850; Height = 750; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var dock = new DockPanel(); var print = new Button { Content = $"طباعة الآن — {paper}", Padding = new Thickness(15,6,15,6), Margin = new Thickness(5), Background = new SolidColorBrush(Color.FromRgb(26,107,138)), Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left };
         DockPanel.SetDock(print, Dock.Top); dock.Children.Add(print); dock.Children.Add(new DocumentViewer { Document = document, Margin = new Thickness(8) }); Content = dock;
-        print.Click += (_, _) => { var dialog = new PrintDialog(); if (dialog.ShowDialog() == true) { dialog.PrintDocument(_document.DocumentPaginator, title); DialogResult = true; } };
+        print.Click += (_, _) => { var dialog = new PrintDialog(); if (dialog.ShowDialog() == true) { dialog.PrintDocument(((IDocumentPaginatorSource)_document).DocumentPaginator, title); DialogResult = true; } };
     }
 }
