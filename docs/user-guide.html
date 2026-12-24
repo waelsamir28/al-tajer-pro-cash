@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل استخدام وتثبيت التاجر برو</title>
+<style>
+  :root { --petrol:#1A6B8A; --deep:#0D4B64; --bg:#F4F6F8; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:0 0 60px; font-family:"Segoe UI","Tahoma","Cairo",sans-serif; background:var(--bg); color:#1B2B33; line-height:1.9; }
+  header { background:linear-gradient(135deg,var(--deep),#2690AC); color:#fff; padding:34px 24px; text-align:center; }
+  header h1 { margin:0; font-size:30px; }
+  header p { margin:8px 0 0; color:#CDECF5; }
+  main { max-width:920px; margin:0 auto; padding:24px 18px; }
+  section { background:#fff; border:1px solid #DCE6EB; border-radius:12px; padding:20px 24px; margin:18px 0; box-shadow:0 2px 10px rgba(13,75,100,.06); }
+  h2 { color:var(--petrol); margin:0 0 10px; font-size:22px; border-bottom:2px solid #E3EEF3; padding-bottom:8px; }
+  h3 { color:#14556E; font-size:17px; margin:18px 0 6px; }
+  ol, ul { padding-inline-start:24px; }
+  li { margin:6px 0; }
+  code, .path { background:#EDF4F7; border:1px solid #D7E5EB; border-radius:6px; padding:1px 6px; font-family:Consolas,monospace; direction:ltr; display:inline-block; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+  th, td { border:1px solid #DCE6EB; padding:8px 10px; text-align:right; }
+  th { background:#E9F2F6; color:#12465C; }
+  .note { background:#FFF8E6; border-inline-start:5px solid #E0A800; padding:12px 16px; border-radius:8px; margin:12px 0; }
+  .ok { background:#EAF7F0; border-inline-start:5px solid #20845B; padding:12px 16px; border-radius:8px; margin:12px 0; }
+  kbd { background:#263238; color:#fff; border-radius:5px; padding:1px 7px; font-size:13px; direction:ltr; display:inline-block; }
+  footer { text-align:center; color:#5C7480; margin-top:26px; font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>التاجر برو — AL-TAJER PRO 1.0.0</h1>
+  <p>نظام إدارة المتاجر والفواتير والتقسيط — ويندوز 10 / 11 — يعمل بدون إنترنت</p>
+</header>
+<main>
+
+<section>
+  <h2>1) التثبيت السريع</h2>
+  <ol>
+    <li>شغّل ملف التثبيت <span class="path">AlTajerPro-Setup-1.0.0.exe</span> (بالضغط عليه دبل كليك).</li>
+    <li>وافق على شاشة التحذير إن ظهرت: اضغط <strong>More info</strong> ثم <strong>Run anyway</strong> (البرنامج غير موقّع رقمياً بعد، لذلك قد يظهر تنبيه SmartScreen أول مرة فقط).</li>
+    <li>اضغط <strong>Install</strong> — التثبيت يستغرق ثوانٍ ولا يحتاج أي برامج إضافية (.NET مضمّن داخل الملف).</li>
+    <li>بدون صلاحيات مدير: يثبّت البرنامج تلقائياً في مجلد المستخدم. ولمن يريد التثبيت لكل مستخدمي الجهاز اضغط على شاشة الصلاحيات واختر <em>Install for all users</em>.</li>
+    <li>بعد الانتهاء يفتح البرنامج مباشرة، ويظهر اختصار <strong>التاجر برو</strong> على سطح المكتب وفي قائمة ابدأ.</li>
+  </ol>
+  <div class="ok">قاعدة البيانات <strong>SQLite مدمجة</strong> داخل البرنامج: لا تحتاج تثبيت SQL Server أو PostgreSQL ولا أي إعداد شبكة.</div>
+</section>
+
+<section>
+  <h2>2) أين تُحفظ البيانات؟</h2>
+  <table>
+    <tr><th>الحالة</th><th>مكان قاعدة البيانات</th></tr>
+    <tr><td>تثبيت في مجلد المستخدم (الافتراضي بدون مدير)</td><td><span class="path">%LocalAppData%\Programs\AlTajerPro\Data</span></td></tr>
+    <tr><td>تثبيت في Program Files (لم كل المستخدمين)</td><td><span class="path">%LocalAppData%\AlTajerPro\Data</span></td></tr>
+    <tr><td>تشغيل محمول (Portable) أو من فلاشة</td><td><span class="path">مجلد البرنامج\Data</span></td></tr>
+  </table>
+  <p>النسخ الاحتياطي التلقائي يُحفظ في <span class="path">Data\Backups</span> عند كل خروج، ويُحتفظ بآخر 30 نسخة. المستندات والمرفقات في <span class="path">Data\Documents</span>، وسجل الأعطال في <span class="path">Data\Logs\error.log</span>.</p>
+</section>
+
+<section>
+  <h2>3) الفتح السريع وإصلاح المشاكل</h2>
+  <ul>
+    <li>شاشة البداية الآن تُغلق بمجرد تجهيز قاعدة البيانات (أقل من ثانية عادة) بدل الانتظار الثابت 5 ثوانٍ.</li>
+    <li>إذا كان الملف <span class="path">AlTajerPro.db</span> تالفاً، يكتشف البرنامج ذلك عند الفتح وينقل الملف التالف إلى نسخة باسم <span class="path">AlTajerPro.corrupt-التاريخ.db</span> ويستعيد أحدث نسخة احتياطية تلقائياً ثم يعيد بناء الجداول.</li>
+    <li>أي خطأ غير متوقع يُسجَّل في ملف السجل ولا يغلق البرنامج فجأة.</li>
+    <li>عند فتح البرنامج مرتين، تظهر رسالة أن النسخة مفتوحة بالفعل بدلاً من تعارض في قاعدة البيانات.</li>
+  </ul>
+  <h3>الإصلاح اليدوي</h3>
+  <p>من قائمة ابدأ افتح <strong>إصلاح قاعدة البيانات (Repair)</strong>، أو نفّذ:</p>
+  <p><span class="path">"C:\المسار\AlTajerPro.exe" --repair</span></p>
+  <p>يقوم بفحص السلامة، واستعادة النسخة الاحتياطية الأحدث عند الحاجة، وإعادة إنشاء المجلدات والجداول الناقصة، ثم يعرض تقريراً بالنتيجة.</p>
+</section>
+
+<section>
+  <h2>4) التفعيل</h2>
+  <ol>
+    <li>من داخل البرنامج افتح <strong>الدعم الفني والتفعيل</strong> وانسخ <strong>كود الجهاز</strong> (16 خانة).</li>
+    <li>أرسل الكود على واتساب <strong>01222355769</strong> لاستلام كود التفعيل (مدى الحياة أو سنوي).</li>
+    <li>أدخل الكود في شاشة التفعيل واضغط تأكيد. توجد فترة تجريبية 15 يوماً.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>5) أهم اختصارات الشاشات</h2>
+  <table>
+    <tr><th>المفتاح</th><th>الوظيفة</th></tr>
+    <tr><td><kbd>F2</kbd></td><td>فاتورة جديدة</td></tr>
+    <tr><td><kbd>F3</kbd></td><td>التركيز على البحث / الباركود</td></tr>
+    <tr><td><kbd>F9</kbd> أو <kbd>F5</kbd></td><td>حفظ الفاتورة</td></tr>
+    <tr><td><kbd>F7</kbd></td><td>معاينة قبل الطباعة</td></tr>
+    <tr><td><kbd>F10</kbd></td><td>طباعة</td></tr>
+    <tr><td><kbd>Ctrl</kbd> + <kbd>D</kbd></td><td>تعليق الفاتورة</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>6) النسخ الاحتياطي والاستعادة</h2>
+  <ul>
+    <li>نسخة تلقائية عند الخروج + زر <strong>إنشاء نسخة احتياطية الآن</strong> من شاشة الدعم الفني.</li>
+    <li>يمكن تغيير مجلد النسخ من شاشة <strong>الإعدادات</strong> (ويُفضّل مجلد على قرص آخر أو فلاشة).</li>
+    <li>للاستعادة: شاشة الدعم الفني ← <strong>استعادة ملف AlTajerPro.db</strong> ← اختر النسخة، ثم أعد تشغيل البرنامج.</li>
+  </ul>
+  <div class="note">قبل أي تحديث للنظام أو نقل الجهاز: اعمل نسخة احتياطية واحتفظ بها خارج جهاز الكمبيوتر.</div>
+</section>
+
+<section>
+  <h2>7) إلغاء التثبيت</h2>
+  <p>من قائمة ابدأ ← <strong>Uninstall AL-TAJER PRO</strong>، أو من إعدادات ويندوز ← التطبيقات. إلغاء التثبيت <strong>لا يحذف بياناتك</strong>؛ تبقى قاعدة البيانات والنسخ الاحتياطية في مكانها، ويمكن حذفها يدوياً بعد أخذ نسخة.</p>
+</section>
+
+<footer>
+  تصميم وتنفيذ: م/ وائل الجمال — الدعم الفني: 01222355769<br>
+  AL-TAJER PRO 1.0.0 — .NET 8 / SQLite WAL — Windows 10/11 (x64)
+</footer>
+</main>
+</body>
+</html>

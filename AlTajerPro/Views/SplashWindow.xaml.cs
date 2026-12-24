@@ -10,8 +10,22 @@ public partial class SplashWindow : Window
         InitializeComponent();
         Loaded += (_, _) =>
         {
-            Progress.BeginAnimation(WidthProperty, new DoubleAnimation(0, 510, new Duration(TimeSpan.FromSeconds(5))) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut } });
-            BeginAnimation(OpacityProperty, new DoubleAnimationUsingKeyFrames { KeyFrames = { new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(4.6))), new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(5))) } });
+            // Indeterminate sweep: the app closes the splash as soon as SQLite is ready,
+            // so startup is no longer a fixed multi-second wait.
+            var sweep = new DoubleAnimation(0, 510, new Duration(TimeSpan.FromSeconds(0.9)))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut }
+            };
+            Progress.BeginAnimation(WidthProperty, sweep);
         };
+    }
+
+    public void CloseSmoothly()
+    {
+        var fade = new DoubleAnimation(0, new Duration(TimeSpan.FromMilliseconds(180)));
+        fade.Completed += (_, _) => Close();
+        BeginAnimation(OpacityProperty, fade);
     }
 }

@@ -5,12 +5,37 @@ Commercial store management, installments and POS system for Windows 10/11. The 
 **Developer and technical support:** م/ وائل الجمال — **01222355769**  
 **Version:** 1.0.0
 
+## Windows installer (EXE)
+
+**Download / تحميل مباشر:** <https://github.com/waelsamir28/al-tajer-pro-cash/releases/download/v1.0.0/AlTajerPro-Setup-1.0.0.exe>
+**All releases / كل الإصدارات:** <https://github.com/waelsamir28/al-tajer-pro-cash/releases>
+
+`AlTajerPro-Setup-1.0.0.exe` is a single Inno Setup installer that contains the whole self-contained WPF application, so no .NET runtime, no database server and no internet connection are required.
+
+- **Embedded database:** SQLite ships inside the executable (`Microsoft.Data.Sqlite` + WAL). The schema, indexes and the 50 seeded demo items are created on first launch, usually in well under a second.
+- **Fast install:** LZMA2 solid compression, no welcome page, no component selection, default per-user install (no UAC). "Install for all users" is still offered through the privileges dialog.
+- **Fast start:** the splash screen now closes as soon as SQLite is ready instead of waiting a fixed 5 seconds; schema work runs off the UI thread and the executable is ReadyToRun.
+- **Startup hardening:** the data folder falls back to `%LocalAppData%\AlTajerPro\Data` when the app is installed in `Program Files`, `quick_check` runs before use, a damaged file is archived and the newest backup is restored automatically, unhandled exceptions are logged to `Data\Logs\error.log` instead of closing the app, and a second launch is blocked with a clear message.
+- **Repair shortcut:** Start menu → «إصلاح قاعدة البيانات (Repair)» (or `AlTajerPro.exe --repair`) verifies the database, restores the newest backup when needed and rebuilds missing schema objects.
+- **Uninstall keeps data:** the database, backups and documents are never deleted by the uninstaller.
+- **SmartScreen:** the installer is not code-signed yet, so the first run may show "More info → Run anyway".
+
+Build the installer locally on Windows with Inno Setup 6:
+
+```powershell
+dotnet publish ./AlTajerPro/AlTajerPro.csproj -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:EnableCompressionInSingleFile=false -o ./artifacts/AlTajerPro
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" .\Installer\AlTajerPro.iss
+```
+
+CI (`.github/workflows/build-windows-exe.yml`) builds both the portable `AlTajerPro.exe` and the installer, publishes them as artifacts and attaches them to the `v1.0.0` GitHub release.
+
 ## Native Windows application
 
 Project: `AlTajerPro/AlTajerPro.csproj`
 
 - .NET 8 WPF, strict right-to-left layout, embedded Cairo font and classic high-density ERP colors.
-- `Microsoft.Data.Sqlite` + Dapper. Database: `Data/AlTajerPro.db` beside the executable.
+- `Microsoft.Data.Sqlite` + Dapper. Database: `Data/AlTajerPro.db` beside a portable executable, or `%LocalAppData%\AlTajerPro\Data` when installed read-only; an existing `Data` folder next to the EXE always takes priority.
 - Automatic schema/index creation, WAL journaling, `synchronous=NORMAL`, foreign keys and busy timeout.
 - Sales/purchase documents with live item/barcode lookup, unit conversion, price tiers, line and document discounts, additions, stock validation, hold/resume, edit, delete, attachments and invoice navigation.
 - A4, A5 and 80 mm FlowDocument printing with native Windows print preview/direct print.
@@ -74,7 +99,7 @@ The web preview is an honest companion/demonstration path; the requested zero-de
 - Item cards include dozen price, pieces per dozen and a quick/no-physical-barcode flag. Sales supports piece/dozen selection, in-row conversion, F2 item explorer, live two-price autocomplete and quick-item buttons.
 - Four live settings tabs cover store identity/logo, five themes, six embedded Arabic fonts, 12–20 px font sizing, weights, POS amount colors/visibility and five print templates. Web changes preview instantly and persist only after Save; native dynamic resources apply the same settings.
 - Overpayment can be returned in cash, posted as a receipt against the previous balance, or added as customer credit. Shortage reports print the complete reorder list.
-- Native backups use the configurable backup directory, timestamped `Backup_yyyy-MM-dd_HH-mm-ss.db` names and automatic 30-file retention. Native and web launch experiences run for five seconds before revealing the workspace.
+- Native backups use the configurable backup directory, timestamped `Backup_yyyy-MM-dd_HH-mm-ss.db` names and automatic 30-file retention. The native splash screen closes as soon as SQLite is ready (background initialization), while the web preview keeps its branded five-second intro.
 
 ## High-speed invoice and eight-tab customization update
 

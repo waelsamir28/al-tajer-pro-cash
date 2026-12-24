@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -18,7 +19,7 @@ public sealed class NativeSettings
     public bool ShowDiscount { get; set; } = true; public bool ShowNotes { get; set; } = true; public bool ShowShortcuts { get; set; } = true;
     public string InvoiceTemplate { get; set; } = "a4"; public string InvoiceHeaderColor { get; set; } = "#1A6B8A"; public string InvoiceTableColor { get; set; } = "#1A6B8A";
     public bool InvoiceShowLogo { get; set; } = true; public bool InvoiceShowTax { get; set; } = true; public bool InvoiceShowRegister { get; set; } = true; public bool InvoiceShowFooter { get; set; } = true;
-    public string FooterMessage { get; set; } = "شكراً لتعاملكم معنا"; public string BackupPath { get; set; } = "Data/Backups";
+    public string FooterMessage { get; set; } = "شكراً لتعاملكم معنا"; public string BackupPath { get; set; } = "";
 }
 
 public static class SettingsManager
@@ -27,9 +28,15 @@ public static class SettingsManager
     public static void Load()
     {
         try { Current = JsonSerializer.Deserialize<NativeSettings>(Database.Setting("ProgramSettings")) ?? new NativeSettings(); } catch { Current = new NativeSettings(); }
-        Database.SetSetting("backupPath", Current.BackupPath); Apply(Current);
+        Apply(Current);
     }
-    public static void Save() { Database.SetSetting("ProgramSettings", JsonSerializer.Serialize(Current)); Database.SetSetting("backupPath", Current.BackupPath); Apply(Current); }
+    public static void Save()
+    {
+        if (string.IsNullOrWhiteSpace(Current.BackupPath)) Current.BackupPath = Path.Combine(Database.DataFolder, "Backups");
+        Database.SetSetting("ProgramSettings", JsonSerializer.Serialize(Current));
+        Database.SetSetting("backupPath", Current.BackupPath);
+        Apply(Current);
+    }
     public static Brush Brush(string color) { try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); } catch { return Brushes.White; } }
     private static FontFamily EmbeddedFont(string name)
     {

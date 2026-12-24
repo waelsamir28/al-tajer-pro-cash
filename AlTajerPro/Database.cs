@@ -7,8 +7,162 @@ namespace AlTajerPro;
 
 public static class Database
 {
-    public static string DataFolder { get; } = Path.Combine(AppContext.BaseDirectory, "Data");
+    public static string DataFolder { get; } = ResolveDataFolder();
     public static string DatabasePath { get; } = Path.Combine(DataFolder, "AlTajerPro.db");
+
+    // Data location strategy:
+    // 1) An existing "Data" folder next to the EXE always wins (portable mode, backward compatible).
+    // 2) When installed under Program Files / Windows, the database lives in
+    //    %LocalAppData%\AlTajerPro\Data so the app works without administrator rights.
+    // 3) Otherwise (dev run, USB, Desktop) the database stays next to the EXE.
+    private static string ResolveDataFolder()
+    {
+        var besideExe = Path.Combine(AppContext.BaseDirectory, "Data");
+        if (Directory.Exists(besideExe)) return besideExe;
+        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var installed = IsUnder(baseDir, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))
+            || IsUnder(baseDir, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86))
+            || IsUnder(baseDir, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        if (!installed) return besideExe;
+        var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlTajerPro", "Data");
+        MigrateLegacyDatabase(besideExe, local);
+        return local;
+    }
+
+    private static bool IsUnder(string path, string parent)
+    {
+        if (string.IsNullOrWhiteSpace(parent)) return false;
+        var p = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var par = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return p.StartsWith(par, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void MigrateLegacyDatabase(string legacyFolder, string targetFolder)
+    {
+        try
+        {
+            var legacyDb = Path.Combine(legacyFolder, "AlTajerPro.db");
+            var targetDb = Path.Combine(targetFolder, "AlTajerPro.db");
+            if (!File.Exists(legacyDb) || File.Exists(targetDb)) return;
+            Directory.CreateDirectory(targetFolder);
+            File.Copy(legacyDb, targetDb, false);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var src = legacyDb + suffix;
+                if (File.Exists(src)) File.Copy(src, targetDb + suffix, false);
+            }
+        }
+        catch { /* best-effort migration; a fresh database is created otherwise */ }
+    }
+
+    // If the SQLite file is damaged, keep a copy of it, restore the newest backup when
+    // available and let Initialize() rebuild the schema on a clean file.
+    private static void RecoverIfCorrupt()
+    {
+        if (!File.Exists(DatabasePath)) return;
+        if (IsHealthy()) return;
+        QuarantineAndRestore(out _);
+    }
+
+    private static bool IsHealthy()
+    {
+        try
+        {
+            using var db = Open();
+            var result = db.ExecuteScalar<string>("PRAGMA quick_check;");
+            return string.Equals(result?.Trim(), "ok", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    // Archives the damaged file beside the database and restores the newest backup if one exists.
+    private static bool QuarantineAndRestore(out string? restoredFrom)
+    {
+        restoredFrom = null;
+        try
+        {
+            SqliteConnection.ClearAllPools();
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            if (File.Exists(DatabasePath))
+                File.Move(DatabasePath, Path.Combine(DataFolder, $"AlTajerPro.corrupt-{stamp}.db"), true);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var sidecar = DatabasePath + suffix;
+                if (File.Exists(sidecar)) File.Delete(sidecar);
+            }
+            var backupFolder = Path.Combine(DataFolder, "Backups");
+            var latest = Directory.Exists(backupFolder)
+                ? new DirectoryInfo(backupFolder).GetFiles("Backup_*.db").OrderByDescending(f => f.CreationTimeUtc).FirstOrDefault()
+                : null;
+            if (latest is null) return false;
+            File.Copy(latest.FullName, DatabasePath, true);
+            restoredFrom = latest.FullName;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // Manual repair (AlTajerPro.exe --repair) used by the Start-menu repair shortcut:
+    // verifies the file, restores the newest backup when needed and rebuilds the schema.
+    public static string Repair()
+    {
+        var report = new List<string>();
+        Directory.CreateDirectory(DataFolder);
+        Directory.CreateDirectory(Path.Combine(DataFolder, "Backups"));
+        Directory.CreateDirectory(Path.Combine(DataFolder, "Logs"));
+        report.Add($"مجلد البيانات: {DataFolder}");
+        if (!File.Exists(DatabasePath)) report.Add("لا توجد قاعدة بيانات سابقة — سيتم إنشاء قاعدة جديدة سليمة.");
+        else if (IsHealthy()) report.Add("قاعدة البيانات الحالية سليمة (quick_check = ok).");
+        else
+        {
+            report.Add("تم اكتشاف تلف في قاعدة البيانات — جارٍ الاحتفاظ بنسخة من الملف التالف ومحاولة الاستعادة.");
+            report.Add(QuarantineAndRestore(out var restored)
+                ? $"تمت استعادة أحدث نسخة احتياطية: {restored}"
+                : "لا توجد نسخة احتياطية صالحة — سيتم إنشاء قاعدة بيانات جديدة (الملف التالف محفوظ بجانبها).");
+        }
+        Initialize();
+        report.Add(IsHealthy() ? "الفحص النهائي: قاعدة البيانات تعمل بشكل سليم ✓" : "الفحص النهائي: ما زالت هناك مشكلة، تواصل مع الدعم الفني 01222355769.");
+        return string.Join(Environment.NewLine, report);
+    }
+
+    // Headless verification used by the installer CI (AlTajerPro.exe --self-test):
+    // proves that the embedded SQLite engine initializes, creates the schema and seeds data.
+    public static string SelfTest()
+    {
+        Initialize();
+        using var db = Open();
+        var check = db.ExecuteScalar<string>("PRAGMA quick_check;") ?? "";
+        var items = db.ExecuteScalar<int>("SELECT COUNT(*) FROM Items");
+        var tables = db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+        var journal = db.ExecuteScalar<string>("PRAGMA journal_mode;") ?? "";
+        var settings = db.ExecuteScalar<int>("SELECT COUNT(*) FROM Settings");
+        var healthy = string.Equals(check.Trim(), "ok", StringComparison.OrdinalIgnoreCase) && items > 0 && tables >= 10 && settings > 0;
+        return string.Join(Environment.NewLine, new[]
+        {
+            $"Result: {(healthy ? "PASS" : "FAIL")}",
+            $"Database: {DatabasePath}",
+            $"quick_check: {check}",
+            $"journal_mode: {journal}",
+            $"tables: {tables}",
+            $"items: {items}",
+            $"settings: {settings}",
+            $"data_folder_writable: {CanWriteDataFolder()}",
+            $"version: {typeof(Database).Assembly.GetName().Version}"
+        });
+    }
+
+    private static bool CanWriteDataFolder()
+    {
+        try
+        {
+            var probe = Path.Combine(DataFolder, ".selftest-probe");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
+    }
+
     private static string ConnectionString => new SqliteConnectionStringBuilder { DataSource = DatabasePath, Mode = SqliteOpenMode.ReadWriteCreate, Cache = SqliteCacheMode.Shared, Pooling = true }.ToString();
 
     private static SqliteConnection Open()
@@ -23,6 +177,7 @@ public static class Database
     {
         Directory.CreateDirectory(DataFolder);
         Directory.CreateDirectory(Path.Combine(DataFolder, "Backups"));
+        RecoverIfCorrupt();
         using var db = Open();
         db.Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
         db.Execute(@"
@@ -94,21 +249,7 @@ public static class Database
     private static void Seed(IDbConnection db)
     {
         if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM Items") > 0) return;
-        var items = new[]
-        {
-            new { Code="GRO-001", Barcode="6221001000019", Name="أرز مصري فاخر 5 كجم", Category="بقالة", PurchasePrice=168m, RetailPrice=195m, WholesalePrice=181m, HalfWholesalePrice=187m, Stock=46m, MinStock=12m, Unit="كيس", ExpiryDate="2027-04-18" },
-            new { Code="GRO-002", Barcode="6221001000026", Name="سكر نقي معبأ 1 كجم", Category="بقالة", PurchasePrice=32m, RetailPrice=38m, WholesalePrice=35m, HalfWholesalePrice=36m, Stock=118m, MinStock=30m, Unit="كيس", ExpiryDate="2028-01-01" },
-            new { Code="GRO-003", Barcode="6221001000033", Name="زيت عباد الشمس 1 لتر", Category="زيوت وسمن", PurchasePrice=72m, RetailPrice=84m, WholesalePrice=78m, HalfWholesalePrice=80m, Stock=9m, MinStock=18m, Unit="زجاجة", ExpiryDate="2027-02-12" },
-            new { Code="GRO-004", Barcode="6221001000040", Name="شاي العروسة فتلة 250 جم", Category="مشروبات", PurchasePrice=61m, RetailPrice=73m, WholesalePrice=67m, HalfWholesalePrice=69m, Stock=34m, MinStock=10m, Unit="علبة", ExpiryDate="2027-08-22" },
-            new { Code="GRO-005", Barcode="6221001000057", Name="قهوة مصرية سريعة التحضير", Category="مشروبات", PurchasePrice=104m, RetailPrice=125m, WholesalePrice=114m, HalfWholesalePrice=119m, Stock=21m, MinStock=8m, Unit="برطمان", ExpiryDate="2027-11-03" },
-            new { Code="GRO-006", Barcode="6221001000064", Name="مكرونة قلم 400 جم", Category="بقالة", PurchasePrice=13.5m, RetailPrice=18m, WholesalePrice=15.5m, HalfWholesalePrice=16.5m, Stock=164m, MinStock=40m, Unit="كيس", ExpiryDate="2028-06-10" },
-            new { Code="GRO-007", Barcode="6221001000071", Name="صلصة طماطم 320 جم", Category="معلبات", PurchasePrice=17m, RetailPrice=23m, WholesalePrice=20m, HalfWholesalePrice=21m, Stock=57m, MinStock=20m, Unit="برطمان", ExpiryDate="2027-05-16" },
-            new { Code="GRO-008", Barcode="6221001000088", Name="تونة قطع بالزيت 185 جم", Category="معلبات", PurchasePrice=58m, RetailPrice=72m, WholesalePrice=65m, HalfWholesalePrice=68m, Stock=7m, MinStock=15m, Unit="علبة", ExpiryDate="2028-03-09" },
-            new { Code="GRO-009", Barcode="6221001000095", Name="جبنة رومي قديمة 250 جم", Category="ألبان", PurchasePrice=92m, RetailPrice=112m, WholesalePrice=101m, HalfWholesalePrice=106m, Stock=26m, MinStock=10m, Unit="علبة", ExpiryDate="2026-08-14" },
-            new { Code="CLN-010", Barcode="6221001000101", Name="منظف أطباق ليمون 750 مل", Category="منظفات", PurchasePrice=48m, RetailPrice=60m, WholesalePrice=54m, HalfWholesalePrice=56m, Stock=29m, MinStock=12m, Unit="زجاجة", ExpiryDate="2028-02-01" },
-            new { Code="CLN-011", Barcode="6221001000118", Name="مسحوق غسيل أوتوماتيك 3 كجم", Category="منظفات", PurchasePrice=178m, RetailPrice=215m, WholesalePrice=195m, HalfWholesalePrice=203m, Stock=5m, MinStock=10m, Unit="كيس", ExpiryDate=(string?)null },
-            new { Code="PER-012", Barcode="6221001000125", Name="شامبو مغذي للشعر 400 مل", Category="عناية شخصية", PurchasePrice=96m, RetailPrice=120m, WholesalePrice=108m, HalfWholesalePrice=113m, Stock=18m, MinStock=8m, Unit="زجاجة", ExpiryDate="2028-09-30" }
-        };
+        // The authored catalog in NativeCatalog is the single source of seeded items.
         const string itemSql = "INSERT INTO Items(Code,Barcode,Name,Category,PurchasePrice,RetailPrice,WholesalePrice,HalfWholesalePrice,DozenPrice,PiecesPerDozen,QuickItem,Stock,MinStock,Unit,ExpiryDate) VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePrice,@HalfWholesalePrice,@DozenPrice,@PiecesPerDozen,@QuickItem,@Stock,@MinStock,@Unit,@ExpiryDate)";
         db.Execute(itemSql, NativeCatalog.Items);
         db.Execute("INSERT INTO Parties(Code,Name,Type,Phone,Address,OpeningBalance,CreditLimit) VALUES(@Code,@Name,@Type,@Phone,@Address,@OpeningBalance,@CreditLimit)", new[]
@@ -141,9 +282,13 @@ public static class Database
     public static InstallmentPlan? GetPlan(int invoiceId) { using var db = Open(); return db.QuerySingleOrDefault<InstallmentPlan>("SELECT DownPayment,InterestRate,Months,FirstDueDate,GuarantorName,GuarantorNationalId,GuarantorPhone FROM InstallmentContracts WHERE InvoiceId=@invoiceId", new { invoiceId }); }
     public static string NextNumber(string kind)
     {
-        using var db = Open(); var prefix = kind == "sale" ? "S" : "P";
-        var number = db.ExecuteScalar<int?>($"SELECT MAX(CAST(substr(Number,9) AS INTEGER)) FROM Invoices WHERE Number LIKE '{prefix}-2026-%'") ?? (kind == "sale" ? 1000 : 0);
-        return $"{prefix}-2026-{(number + 1):000000}";
+        using var db = Open(); var prefix = kind == "sale" ? "S" : "P"; var year = DateTime.Now.Year;
+        // Parse the trailing segment so the sequence keeps working across year rollover
+        // and for numbers imported from older releases.
+        var numbers = db.Query<string>("SELECT Number FROM Invoices WHERE Kind=@kind AND Number LIKE @pattern", new { kind, pattern = $"{prefix}-{year}-%" });
+        var last = numbers.Select(n => int.TryParse(n.Split('-').LastOrDefault(), out var value) ? value : 0).DefaultIfEmpty(0).Max();
+        var next = Math.Max(last, kind == "sale" ? 999 : 0) + 1;
+        return $"{prefix}-{year}-{next:000000}";
     }
     public static string Setting(string key, string fallback = "") { using var db = Open(); return db.ExecuteScalar<string?>("SELECT Value FROM Settings WHERE Key=@key", new { key }) ?? fallback; }
     public static void SetSetting(string key, string value) { using var db = Open(); db.Execute("INSERT INTO Settings(Key,Value) VALUES(@key,@value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value", new { key, value }); }
@@ -277,10 +422,13 @@ public static class Database
 
     public static string BackupNow(bool automatic = false)
     {
+        if (!File.Exists(DatabasePath)) throw new FileNotFoundException("لا توجد قاعدة بيانات بعد", DatabasePath);
         Directory.CreateDirectory(DataFolder); using (var db = Open()) db.Execute("PRAGMA wal_checkpoint(FULL);");
-        var configured = Setting("backupPath", Path.Combine(DataFolder, "Backups"));
+        var configured = Setting("backupPath", "").Trim();
+        if (string.IsNullOrWhiteSpace(configured)) configured = Path.Combine(DataFolder, "Backups");
         var folder = Path.IsPathRooted(configured) ? configured : Path.Combine(AppContext.BaseDirectory, configured);
-        Directory.CreateDirectory(folder);
+        try { Directory.CreateDirectory(folder); }
+        catch { folder = Path.Combine(DataFolder, "Backups"); Directory.CreateDirectory(folder); }
         var path = Path.Combine(folder, $"Backup_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.db");
         using (var source = Open()) using (var target = new SqliteConnection($"Data Source={path}")) { target.Open(); source.BackupDatabase(target); }
         foreach (var old in new DirectoryInfo(folder).GetFiles("Backup_*.db").OrderByDescending(file => file.CreationTimeUtc).Skip(30)) old.Delete();
