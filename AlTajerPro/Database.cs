@@ -25,7 +25,7 @@ public static class Database
         Directory.CreateDirectory(Path.Combine(DataFolder, "Backups"));
         using var db = Open();
         db.Execute("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
-        db.Execute("""
+        db.Execute(@"
             CREATE TABLE IF NOT EXISTS Items(
               Id INTEGER PRIMARY KEY AUTOINCREMENT, Code TEXT NOT NULL UNIQUE, Barcode TEXT NOT NULL UNIQUE,
               Name TEXT NOT NULL, Category TEXT NOT NULL DEFAULT 'عام', PurchasePrice REAL NOT NULL DEFAULT 0,
@@ -77,7 +77,7 @@ public static class Database
             CREATE INDEX IF NOT EXISTS IX_Invoices_Date ON Invoices(InvoiceDate, Kind, Status);
             CREATE INDEX IF NOT EXISTS IX_Lines_Invoice ON InvoiceLines(InvoiceId);
             CREATE INDEX IF NOT EXISTS IX_Installments_Due ON Installments(DueDate, PaidAmount);
-            """);
+            ");
         EnsureColumn(db, "Items", "DozenPrice", "REAL NOT NULL DEFAULT 0");
         EnsureColumn(db, "Items", "PiecesPerDozen", "INTEGER NOT NULL DEFAULT 12");
         EnsureColumn(db, "Items", "QuickItem", "INTEGER NOT NULL DEFAULT 0");
@@ -132,8 +132,8 @@ public static class Database
     public static void SaveParty(Party party)
     {
         using var db = Open();
-        db.Execute("""INSERT INTO Parties(Code,Name,Type,Phone,Address,OpeningBalance,CreditLimit) VALUES(@Code,@Name,@Type,@Phone,@Address,@OpeningBalance,@CreditLimit)
-            ON CONFLICT(Code) DO UPDATE SET Name=excluded.Name,Type=excluded.Type,Phone=excluded.Phone,Address=excluded.Address,OpeningBalance=excluded.OpeningBalance,CreditLimit=excluded.CreditLimit""", party);
+        db.Execute(@"INSERT INTO Parties(Code,Name,Type,Phone,Address,OpeningBalance,CreditLimit) VALUES(@Code,@Name,@Type,@Phone,@Address,@OpeningBalance,@CreditLimit)
+            ON CONFLICT(Code) DO UPDATE SET Name=excluded.Name,Type=excluded.Type,Phone=excluded.Phone,Address=excluded.Address,OpeningBalance=excluded.OpeningBalance,CreditLimit=excluded.CreditLimit", party);
     }
     public static List<InvoiceRecord> GetInvoices(string kind = "sale") { using var db = Open(); return db.Query<InvoiceRecord>("SELECT * FROM Invoices WHERE Kind=@kind ORDER BY Id DESC LIMIT 500", new { kind }).AsList(); }
     public static List<InvoiceLine> GetLines(int invoiceId) { using var db = Open(); return db.Query<InvoiceLine>("SELECT l.*,i.Stock AvailableStock FROM InvoiceLines l LEFT JOIN Items i ON i.Id=l.ItemId WHERE InvoiceId=@invoiceId ORDER BY l.Id", new { invoiceId }).AsList(); }
@@ -151,13 +151,13 @@ public static class Database
     public static void SaveItem(Item item)
     {
         using var db = Open();
-        db.Execute("""
+        db.Execute(@"
             INSERT INTO Items(Code,Barcode,Name,Category,PurchasePrice,RetailPrice,WholesalePrice,HalfWholesalePrice,DozenPrice,PiecesPerDozen,QuickItem,Stock,MinStock,Unit,ExpiryDate)
-VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePrice,@HalfWholesalePrice,@DozenPrice,@PiecesPerDozen,@QuickItem,@Stock,@MinStock,@Unit,@ExpiryDate)
+            VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePrice,@HalfWholesalePrice,@DozenPrice,@PiecesPerDozen,@QuickItem,@Stock,@MinStock,@Unit,@ExpiryDate)
             ON CONFLICT(Code) DO UPDATE SET Barcode=excluded.Barcode,Name=excluded.Name,Category=excluded.Category,PurchasePrice=excluded.PurchasePrice,
             RetailPrice=excluded.RetailPrice,WholesalePrice=excluded.WholesalePrice,HalfWholesalePrice=excluded.HalfWholesalePrice,
             DozenPrice=excluded.DozenPrice,PiecesPerDozen=excluded.PiecesPerDozen,QuickItem=excluded.QuickItem,MinStock=excluded.MinStock,Unit=excluded.Unit,ExpiryDate=excluded.ExpiryDate
-            """, item);
+            ", item);
     }
 
     public static int SaveInvoice(InvoiceRecord invoice, IEnumerable<InvoiceLine> sourceLines, IEnumerable<InvoiceCharge> sourceCharges, InstallmentPlan? plan = null)
@@ -191,19 +191,19 @@ VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePric
             }
             if (previous is null)
             {
-                invoice.Id = db.ExecuteScalar<int>("""INSERT INTO Invoices(Number,Kind,PartyId,PartyName,PriceTier,PaymentMethod,Status,Subtotal,LineDiscounts,Additions,Deductions,GrandTotal,Paid,Notes,Salesperson,CashAccount,Warehouse,InvoiceDate)
-                    VALUES(@Number,@Kind,@PartyId,@PartyName,@PriceTier,@PaymentMethod,@Status,@Subtotal,@LineDiscounts,@Additions,@Deductions,@GrandTotal,@Paid,@Notes,@Salesperson,@CashAccount,@Warehouse,@InvoiceDate); SELECT last_insert_rowid();""", invoice, tx);
+                invoice.Id = db.ExecuteScalar<int>(@"INSERT INTO Invoices(Number,Kind,PartyId,PartyName,PriceTier,PaymentMethod,Status,Subtotal,LineDiscounts,Additions,Deductions,GrandTotal,Paid,Notes,Salesperson,CashAccount,Warehouse,InvoiceDate)
+                    VALUES(@Number,@Kind,@PartyId,@PartyName,@PriceTier,@PaymentMethod,@Status,@Subtotal,@LineDiscounts,@Additions,@Deductions,@GrandTotal,@Paid,@Notes,@Salesperson,@CashAccount,@Warehouse,@InvoiceDate); SELECT last_insert_rowid();", invoice, tx);
             }
             else
             {
                 if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM Installments s JOIN InstallmentContracts c ON c.Id=s.ContractId WHERE c.InvoiceId=@Id AND s.PaidAmount>0", invoice, tx) > 0) throw new InvalidOperationException("لا يمكن إعادة بناء جدول تقسيط عليه تحصيلات؛ أنشئ تسوية بدلاً من تعديل العقد");
-                db.Execute("""UPDATE Invoices SET Number=@Number,PartyId=@PartyId,PartyName=@PartyName,PriceTier=@PriceTier,PaymentMethod=@PaymentMethod,Status=@Status,
+                db.Execute(@"UPDATE Invoices SET Number=@Number,PartyId=@PartyId,PartyName=@PartyName,PriceTier=@PriceTier,PaymentMethod=@PaymentMethod,Status=@Status,
                     Subtotal=@Subtotal,LineDiscounts=@LineDiscounts,Additions=@Additions,Deductions=@Deductions,GrandTotal=@GrandTotal,Paid=@Paid,Notes=@Notes,
-                    Salesperson=@Salesperson,CashAccount=@CashAccount,Warehouse=@Warehouse,InvoiceDate=@InvoiceDate WHERE Id=@Id""", invoice, tx);
+                    Salesperson=@Salesperson,CashAccount=@CashAccount,Warehouse=@Warehouse,InvoiceDate=@InvoiceDate WHERE Id=@Id", invoice, tx);
                 db.Execute("DELETE FROM InvoiceLines WHERE InvoiceId=@Id; DELETE FROM InvoiceCharges WHERE InvoiceId=@Id; DELETE FROM InstallmentContracts WHERE InvoiceId=@Id", invoice, tx);
             }
-            foreach (var line in lines) db.Execute("""INSERT INTO InvoiceLines(InvoiceId,ItemId,ItemName,Barcode,Qty,Unit,UnitFactor,UnitPrice,DiscountPercent,DiscountValue,Cost)
-                VALUES(@InvoiceId,@ItemId,@ItemName,@Barcode,@Qty,@Unit,@UnitFactor,@UnitPrice,@DiscountPercent,@DiscountValue,@Cost)""", new { InvoiceId=invoice.Id, line.ItemId, line.ItemName, line.Barcode, line.Qty, line.Unit, line.UnitFactor, line.UnitPrice, line.DiscountPercent, line.DiscountValue, line.Cost }, tx);
+            foreach (var line in lines) db.Execute(@"INSERT INTO InvoiceLines(InvoiceId,ItemId,ItemName,Barcode,Qty,Unit,UnitFactor,UnitPrice,DiscountPercent,DiscountValue,Cost)
+                VALUES(@InvoiceId,@ItemId,@ItemName,@Barcode,@Qty,@Unit,@UnitFactor,@UnitPrice,@DiscountPercent,@DiscountValue,@Cost)", new { InvoiceId=invoice.Id, line.ItemId, line.ItemName, line.Barcode, line.Qty, line.Unit, line.UnitFactor, line.UnitPrice, line.DiscountPercent, line.DiscountValue, line.Cost }, tx);
             foreach (var charge in charges) db.Execute("INSERT INTO InvoiceCharges(InvoiceId,Account,Addition,Deduction,AdditionPercent,DeductionPercent,Notes) VALUES(@InvoiceId,@Account,@Addition,@Deduction,@AdditionPercent,@DeductionPercent,@Notes)", new { InvoiceId=invoice.Id, charge.Account, charge.Addition, charge.Deduction, charge.AdditionPercent, charge.DeductionPercent, charge.Notes }, tx);
             if (invoice.PaymentMethod == "installment" && invoice.Status == "posted") CreateInstallments(db, tx, invoice, plan!);
             tx.Commit(); return invoice.Id;
@@ -215,8 +215,8 @@ VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePric
     {
         if (string.IsNullOrWhiteSpace(plan.GuarantorName)) throw new InvalidOperationException("اسم الضامن مطلوب");
         if (plan.Months is < 1 or > 60) throw new InvalidOperationException("عدد الأقساط يجب أن يكون بين 1 و60");
-        var contractId = db.ExecuteScalar<int>("""INSERT INTO InstallmentContracts(InvoiceId,CustomerName,DownPayment,InterestRate,Months,FirstDueDate,GuarantorName,GuarantorNationalId,GuarantorPhone,Total)
-            VALUES(@InvoiceId,@CustomerName,@DownPayment,@InterestRate,@Months,@FirstDueDate,@GuarantorName,@GuarantorNationalId,@GuarantorPhone,@Total);SELECT last_insert_rowid();""",
+        var contractId = db.ExecuteScalar<int>(@"INSERT INTO InstallmentContracts(InvoiceId,CustomerName,DownPayment,InterestRate,Months,FirstDueDate,GuarantorName,GuarantorNationalId,GuarantorPhone,Total)
+            VALUES(@InvoiceId,@CustomerName,@DownPayment,@InterestRate,@Months,@FirstDueDate,@GuarantorName,@GuarantorNationalId,@GuarantorPhone,@Total);SELECT last_insert_rowid();",
             new { InvoiceId=invoice.Id, CustomerName=invoice.PartyName, plan.DownPayment, plan.InterestRate, plan.Months, FirstDueDate=plan.FirstDueDate.ToString("yyyy-MM-dd"), plan.GuarantorName, plan.GuarantorNationalId, plan.GuarantorPhone, Total=invoice.GrandTotal }, tx);
         var financed = Math.Round((invoice.GrandTotal - plan.DownPayment) * (1 + plan.InterestRate / 100), 2);
         var regular = Math.Round(financed / plan.Months, 2);
@@ -244,8 +244,8 @@ VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePric
     public static List<InstallmentRow> DueInstallments()
     {
         using var db = Open();
-        return db.Query<InstallmentRow>("""SELECT s.*,c.CustomerName,i.Number InvoiceNumber FROM Installments s
-            JOIN InstallmentContracts c ON c.Id=s.ContractId JOIN Invoices i ON i.Id=c.InvoiceId ORDER BY s.DueDate,s.ContractId""").AsList();
+        return db.Query<InstallmentRow>(@"SELECT s.*,c.CustomerName,i.Number InvoiceNumber FROM Installments s
+            JOIN InstallmentContracts c ON c.Id=s.ContractId JOIN Invoices i ON i.Id=c.InvoiceId ORDER BY s.DueDate,s.ContractId").AsList();
     }
     public static string PayInstallment(int id, decimal amount)
     {
