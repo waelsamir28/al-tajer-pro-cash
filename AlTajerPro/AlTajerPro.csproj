@@ -9,6 +9,11 @@
     <AssemblyName>AlTajerPro</AssemblyName>
     <RootNamespace>AlTajerPro</RootNamespace>
     <Version>1.0.0</Version>
+    <Product>التاجر برو - AL-TAJER PRO</Product>
+    <AssemblyTitle>التاجر برو</AssemblyTitle>
+    <Company>م/ وائل الجمال</Company>
+    <Copyright>م/ وائل الجمال - 01222355769</Copyright>
+    <ApplicationIcon>AlTajerPro.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>

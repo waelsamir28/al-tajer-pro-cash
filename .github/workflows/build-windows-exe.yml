@@ -1,19 +1,22 @@
-name: Build AlTajerPro Windows EXE
+name: Build AlTajerPro Windows EXE + Installer
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'arena/**']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  APP_VERSION: 1.0.0
+  PROJECT: AlTajerPro/AlTajerPro.csproj
+  OUTPUT: artifacts/AlTajerPro
+  INSTALLER: artifacts/installer/AlTajerPro-Setup-1.0.0.exe
 
 jobs:
   publish-windows-x64:
     runs-on: windows-latest
-    env:
-      PROJECT: AlTajerPro/AlTajerPro.csproj
-      OUTPUT: artifacts/AlTajerPro
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -72,26 +75,92 @@ jobs:
             -p:PublishReadyToRun=true `
             -p:PublishTrimmed=false `
             -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=false `
             -p:DebugType=embedded `
-            -p:Version=1.0.0
+            -p:Version=${{ env.APP_VERSION }}
 
       - name: Verify executable
         shell: pwsh
         run: |
           $exe = "${{ env.OUTPUT }}/AlTajerPro.exe"
           if (-not (Test-Path $exe)) { throw "AlTajerPro.exe was not produced" }
-          Get-Item $exe | Select-Object Name,Length,LastWriteTime
+          Get-Item $exe | Select-Object Name, Length, LastWriteTime | Format-List
+          if ((Get-Item $exe).Length -lt 20MB) { throw "Executable is unexpectedly small" }
 
-      - name: Package developer key generator separately
+      - name: Install Inno Setup 6
         shell: pwsh
-        run: Copy-Item "Keygen/AlTajerPro_Keygen.html" "${{ env.OUTPUT }}/AlTajerPro_Keygen_DEVELOPER_ONLY.html"
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc /? | Select-Object -First 3
 
-      - name: Upload Windows executable artifact
+      - name: Build Windows installer (EXE)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ env.APP_VERSION }}" "Installer\AlTajerPro.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed with exit code $LASTEXITCODE" }
+          $setup = "${{ env.INSTALLER }}"
+          if (-not (Test-Path $setup)) { throw "Installer was not produced at $setup" }
+          Get-Item $setup | Select-Object Name, Length, LastWriteTime | Format-List
+          if ((Get-Item $setup).Length -lt 30MB) { throw "Installer is unexpectedly small" }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          "SHA256  $hash  AlTajerPro-Setup-${{ env.APP_VERSION }}.exe" | Out-File -Encoding ascii "artifacts/installer/SHA256.txt"
+          Get-Content "artifacts/installer/SHA256.txt"
+
+      - name: Upload portable executable artifact
         uses: actions/upload-artifact@v4
         with:
           name: AlTajerPro-win-x64-single-file
-          path: |
-            artifacts/AlTajerPro/AlTajerPro.exe
-            artifacts/AlTajerPro/AlTajerPro_Keygen_DEVELOPER_ONLY.html
+          path: artifacts/AlTajerPro/AlTajerPro.exe
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlTajerPro-Setup-win-x64
+          path: |
+            artifacts/installer/AlTajerPro-Setup-${{ env.APP_VERSION }}.exe
+            artifacts/installer/SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release with the installer
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v${{ env.APP_VERSION }}"
+          $name = "التاجر برو AL-TAJER PRO ${{ env.APP_VERSION }} — مثبت ويندوز"
+          $notes = @"
+          ## التاجر برو ${{ env.APP_VERSION }}
+
+          ملف تثبيت واحد لنظام Windows 10/11 (64-bit) ويحتوي قاعدة بيانات SQLite مدمجة ويعمل بدون إنترنت.
+
+          - **التحميل:** ``AlTajerPro-Setup-${{ env.APP_VERSION }}.exe`` (بالأسفل في Assets)
+          - **التثبيت:** دبل كليك ← Install. لا يحتاج .NET أو أي قاعدة بيانات خارجية.
+          - **الفتح السريع:** تهيئة قاعدة البيانات في الخلفية + شاشة بداية قصيرة.
+          - **الإصلاح:** اختصار «إصلاح قاعدة البيانات» في قائمة ابدأ، أو ``AlTajerPro.exe --repair``.
+          - **النسخ الاحتياطي:** تلقائي عند الخروج في مجلد ``Backups`` (آخر 30 نسخة).
+
+          إن ظهر تحذير SmartScreen: More info → Run anyway (الملف غير موقّع رقمياً بعد).
+
+          الدعم الفني: م/ وائل الجمال — 01222355769
+          "@
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $tag --title $name --notes $notes
+          } else {
+            gh release create $tag --title $name --notes $notes --target "${{ github.sha }}"
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release creation failed" }
+
+          gh release upload $tag "${{ env.INSTALLER }}" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Release upload failed" }
+          gh release upload $tag "artifacts/installer/SHA256.txt" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Checksum upload failed" }
+          gh release view $tag --json url,assets

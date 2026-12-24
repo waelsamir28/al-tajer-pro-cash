@@ -1,0 +1,19 @@
+# Build output
+artifacts/
+bin/
+obj/
+out/
+dist/
+
+# Node / Next.js
+node_modules/
+.next/
+
+# Downloaded at build time (fonts are fetched by CI before publishing)
+AlTajerPro/Fonts/*.ttf
+AlTajerPro/Fonts/OFL.txt
+
+# Local databases and logs created by running the native app
+AlTajerPro/Data/
+*.db-wal
+*.db-shm
