@@ -23,13 +23,29 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Embed official Cairo font
+      - name: Embed official Arabic fonts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "AlTajerPro/Fonts" | Out-Null
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf" -OutFile "AlTajerPro/Fonts/Cairo-Regular.ttf"
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/OFL.txt" -OutFile "AlTajerPro/Fonts/OFL.txt"
+          $headers = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AlTajerPro-Build" }
+
+          function Download-WithRetry($url, $outFile) {
+            for ($i = 1; $i -le 3; $i++) {
+              try {
+                Invoke-WebRequest -Uri $url -Headers $headers -OutFile $outFile -ErrorAction Stop
+                Start-Sleep -Seconds 2
+                return
+              } catch {
+                if ($i -eq 3) { throw }
+                Start-Sleep -Seconds (5 * $i)
+              }
+            }
+          }
+
+          Download-WithRetry "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf" "AlTajerPro/Fonts/Cairo-Regular.ttf"
+          Download-WithRetry "https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/cairo/OFL.txt" "AlTajerPro/Fonts/OFL.txt"
           if ((Get-Item "AlTajerPro/Fonts/Cairo-Regular.ttf").Length -lt 50000) { throw "Cairo font download is invalid" }
+
           $fonts = @{
             "Tajawal.ttf" = "ofl/tajawal/Tajawal-Regular.ttf"
             "Almarai.ttf" = "ofl/almarai/Almarai-Regular.ttf"
@@ -37,7 +53,9 @@ jobs:
             "Changa.ttf" = "ofl/changa/Changa%5Bwght%5D.ttf"
             "Amiri.ttf" = "ofl/amiri/Amiri-Regular.ttf"
           }
-          foreach ($entry in $fonts.GetEnumerator()) { Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/$($entry.Value)" -OutFile "AlTajerPro/Fonts/$($entry.Key)" }
+          foreach ($entry in $fonts.GetEnumerator()) {
+            Download-WithRetry "https://cdn.jsdelivr.net/gh/google/fonts@main/$($entry.Value)" "AlTajerPro/Fonts/$($entry.Key)"
+          }
 
       - name: Restore NuGet packages
         run: dotnet restore "${{ env.PROJECT }}" --runtime win-x64
