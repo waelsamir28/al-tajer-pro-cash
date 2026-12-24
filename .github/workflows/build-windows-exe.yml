@@ -99,8 +99,15 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          & $iscc "/DAppVersion=${{ env.APP_VERSION }}" "Installer\AlTajerPro.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Installer compilation failed with exit code $LASTEXITCODE" }
+          $log = "artifacts/iscc.log"
+          New-Item -ItemType Directory -Force -Path "artifacts/installer" | Out-Null
+          & $iscc "Installer\AlTajerPro.iss" 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $tail = (Get-Content $log -ErrorAction SilentlyContinue | Select-Object -Last 15) -join " | "
+            Write-Host "::error title=ISCC failed ($code)::$tail"
+            throw "Installer compilation failed with exit code $code"
+          }
           $setup = "${{ env.INSTALLER }}"
           if (-not (Test-Path $setup)) { throw "Installer was not produced at $setup" }
           Get-Item $setup | Select-Object Name, Length, LastWriteTime | Format-List
