@@ -74,7 +74,7 @@ Source: "..\AlTajerPro\Fonts\OFL.txt"; DestDir: "{app}"; DestName: "Fonts-OFL.tx
 [Icons]
 Name: "{group}\{#MyAppNameEn} - {#MyAppName}"; Filename: "{app}\{#MyAppExe}"; IconFilename: "{app}\{#MyAppExe}"
 Name: "{group}\إصلاح قاعدة البيانات (Repair)"; Filename: "{app}\{#MyAppExe}"; Parameters: "--repair"; IconFilename: "{app}\{#MyAppExe}"
-Name: "{group}\دليل الاستخدام"; Filename: "{app}\UserGuide.html"; Flags: skipifsourcedoesntexist
+Name: "{group}\دليل الاستخدام"; Filename: "{app}\UserGuide.html"
 Name: "{group}\{cm:UninstallProgram,{#MyAppNameEn}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppNameEn} - {#MyAppName}"; Filename: "{app}\{#MyAppExe}"; IconFilename: "{app}\{#MyAppExe}"; Tasks: desktopicon
 
