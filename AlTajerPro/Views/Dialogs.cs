@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace AlTajerPro.Views;
 
@@ -32,7 +33,7 @@ public static class OverpaymentWindow
     {
         var window=new Window{Title="المبلغ الزائد عن صافي الفاتورة",Width=460,Height=340,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,Owner=owner};string? choice=null;
         var panel=new StackPanel{Margin=new Thickness(18)};panel.Children.Add(new TextBlock{Text=$"الباقي للعميل: {excess:N2} ج.م",FontSize=22,FontWeight=FontWeights.Bold,Foreground=System.Windows.Media.Brushes.Firebrick,HorizontalAlignment=HorizontalAlignment.Center,Margin=new Thickness(0,0,0,12)});
-        foreach(var (id,text) in new[]{("cash","تسليم الباقي للعميل نقدي"),("previous","تنزيل الباقي من حساب العميل السابق"),("credit","إضافة الباقي كرصيد دائن للعميل")}){var button=new Button{Content=text,Padding=new Thickness(10),Margin=new Thickness(2,4)};button.Click+=(_,_)=>{choice=id;window.DialogResult=true;};panel.Children.Add(button);}window.Content=panel;window.ShowDialog();return choice;
+        foreach(var (id,text) in new[]{("cash","تسليم الباقي للعميل نقدي"),("previous","تنزيل الباقي من حساب العميل السابق"),("credit","إضافة الباقي كرصيد دائن للعميل")}){var button=new Button{Content=text,Padding=new Thickness(10),Margin=new Thickness(2,4,2,4)};button.Click+=(_,_)=>{choice=id;window.DialogResult=true;};panel.Children.Add(button);}window.Content=panel;window.ShowDialog();return choice;
     }
 }
 
