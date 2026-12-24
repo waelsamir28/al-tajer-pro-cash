@@ -87,6 +87,29 @@ jobs:
           Get-Item $exe | Select-Object Name, Length, LastWriteTime | Format-List
           if ((Get-Item $exe).Length -lt 20MB) { throw "Executable is unexpectedly small" }
 
+      - name: Smoke test embedded SQLite database (headless)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "artifacts/smoke" | Out-Null
+          Copy-Item "${{ env.OUTPUT }}/AlTajerPro.exe" "artifacts/smoke/AlTajerPro.exe"
+          $proc = Start-Process -FilePath "artifacts/smoke/AlTajerPro.exe" -ArgumentList "--self-test" -PassThru -Wait
+          $report = "artifacts/smoke/Data/selftest.txt"
+          if (-not (Test-Path $report)) { throw "Self-test report was not produced (exit code $($proc.ExitCode))" }
+          Get-Content $report
+          Get-Content $report | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($proc.ExitCode -ne 0) { throw "Embedded database self-test failed with exit code $($proc.ExitCode)" }
+          if (-not (Test-Path "artifacts/smoke/Data/AlTajerPro.db")) { throw "AlTajerPro.db was not created" }
+          Get-Item "artifacts/smoke/Data/AlTajerPro.db" | Select-Object Name, Length | Format-List
+
+      - name: Upload self-test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlTajerPro-selftest
+          path: artifacts/smoke/Data/selftest.txt
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Install Inno Setup 6
         shell: pwsh
         run: |

@@ -125,6 +125,44 @@ public static class Database
         return string.Join(Environment.NewLine, report);
     }
 
+    // Headless verification used by the installer CI (AlTajerPro.exe --self-test):
+    // proves that the embedded SQLite engine initializes, creates the schema and seeds data.
+    public static string SelfTest()
+    {
+        Initialize();
+        using var db = Open();
+        var check = db.ExecuteScalar<string>("PRAGMA quick_check;") ?? "";
+        var items = db.ExecuteScalar<int>("SELECT COUNT(*) FROM Items");
+        var tables = db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'");
+        var journal = db.ExecuteScalar<string>("PRAGMA journal_mode;") ?? "";
+        var settings = db.ExecuteScalar<int>("SELECT COUNT(*) FROM Settings");
+        var healthy = string.Equals(check.Trim(), "ok", StringComparison.OrdinalIgnoreCase) && items > 0 && tables >= 10 && settings > 0;
+        return string.Join(Environment.NewLine, new[]
+        {
+            $"Result: {(healthy ? "PASS" : "FAIL")}",
+            $"Database: {DatabasePath}",
+            $"quick_check: {check}",
+            $"journal_mode: {journal}",
+            $"tables: {tables}",
+            $"items: {items}",
+            $"settings: {settings}",
+            $"data_folder_writable: {CanWriteDataFolder()}",
+            $"version: {typeof(Database).Assembly.GetName().Version}"
+        });
+    }
+
+    private static bool CanWriteDataFolder()
+    {
+        try
+        {
+            var probe = Path.Combine(DataFolder, ".selftest-probe");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
+    }
+
     private static string ConnectionString => new SqliteConnectionStringBuilder { DataSource = DatabasePath, Mode = SqliteOpenMode.ReadWriteCreate, Cache = SqliteCacheMode.Shared, Pooling = true }.ToString();
 
     private static SqliteConnection Open()
@@ -211,21 +249,7 @@ public static class Database
     private static void Seed(IDbConnection db)
     {
         if (db.ExecuteScalar<int>("SELECT COUNT(*) FROM Items") > 0) return;
-        var items = new[]
-        {
-            new { Code="GRO-001", Barcode="6221001000019", Name="أرز مصري فاخر 5 كجم", Category="بقالة", PurchasePrice=168m, RetailPrice=195m, WholesalePrice=181m, HalfWholesalePrice=187m, Stock=46m, MinStock=12m, Unit="كيس", ExpiryDate="2027-04-18" },
-            new { Code="GRO-002", Barcode="6221001000026", Name="سكر نقي معبأ 1 كجم", Category="بقالة", PurchasePrice=32m, RetailPrice=38m, WholesalePrice=35m, HalfWholesalePrice=36m, Stock=118m, MinStock=30m, Unit="كيس", ExpiryDate="2028-01-01" },
-            new { Code="GRO-003", Barcode="6221001000033", Name="زيت عباد الشمس 1 لتر", Category="زيوت وسمن", PurchasePrice=72m, RetailPrice=84m, WholesalePrice=78m, HalfWholesalePrice=80m, Stock=9m, MinStock=18m, Unit="زجاجة", ExpiryDate="2027-02-12" },
-            new { Code="GRO-004", Barcode="6221001000040", Name="شاي العروسة فتلة 250 جم", Category="مشروبات", PurchasePrice=61m, RetailPrice=73m, WholesalePrice=67m, HalfWholesalePrice=69m, Stock=34m, MinStock=10m, Unit="علبة", ExpiryDate="2027-08-22" },
-            new { Code="GRO-005", Barcode="6221001000057", Name="قهوة مصرية سريعة التحضير", Category="مشروبات", PurchasePrice=104m, RetailPrice=125m, WholesalePrice=114m, HalfWholesalePrice=119m, Stock=21m, MinStock=8m, Unit="برطمان", ExpiryDate="2027-11-03" },
-            new { Code="GRO-006", Barcode="6221001000064", Name="مكرونة قلم 400 جم", Category="بقالة", PurchasePrice=13.5m, RetailPrice=18m, WholesalePrice=15.5m, HalfWholesalePrice=16.5m, Stock=164m, MinStock=40m, Unit="كيس", ExpiryDate="2028-06-10" },
-            new { Code="GRO-007", Barcode="6221001000071", Name="صلصة طماطم 320 جم", Category="معلبات", PurchasePrice=17m, RetailPrice=23m, WholesalePrice=20m, HalfWholesalePrice=21m, Stock=57m, MinStock=20m, Unit="برطمان", ExpiryDate="2027-05-16" },
-            new { Code="GRO-008", Barcode="6221001000088", Name="تونة قطع بالزيت 185 جم", Category="معلبات", PurchasePrice=58m, RetailPrice=72m, WholesalePrice=65m, HalfWholesalePrice=68m, Stock=7m, MinStock=15m, Unit="علبة", ExpiryDate="2028-03-09" },
-            new { Code="GRO-009", Barcode="6221001000095", Name="جبنة رومي قديمة 250 جم", Category="ألبان", PurchasePrice=92m, RetailPrice=112m, WholesalePrice=101m, HalfWholesalePrice=106m, Stock=26m, MinStock=10m, Unit="علبة", ExpiryDate="2026-08-14" },
-            new { Code="CLN-010", Barcode="6221001000101", Name="منظف أطباق ليمون 750 مل", Category="منظفات", PurchasePrice=48m, RetailPrice=60m, WholesalePrice=54m, HalfWholesalePrice=56m, Stock=29m, MinStock=12m, Unit="زجاجة", ExpiryDate="2028-02-01" },
-            new { Code="CLN-011", Barcode="6221001000118", Name="مسحوق غسيل أوتوماتيك 3 كجم", Category="منظفات", PurchasePrice=178m, RetailPrice=215m, WholesalePrice=195m, HalfWholesalePrice=203m, Stock=5m, MinStock=10m, Unit="كيس", ExpiryDate=(string?)null },
-            new { Code="PER-012", Barcode="6221001000125", Name="شامبو مغذي للشعر 400 مل", Category="عناية شخصية", PurchasePrice=96m, RetailPrice=120m, WholesalePrice=108m, HalfWholesalePrice=113m, Stock=18m, MinStock=8m, Unit="زجاجة", ExpiryDate="2028-09-30" }
-        };
+        // The authored catalog in NativeCatalog is the single source of seeded items.
         const string itemSql = "INSERT INTO Items(Code,Barcode,Name,Category,PurchasePrice,RetailPrice,WholesalePrice,HalfWholesalePrice,DozenPrice,PiecesPerDozen,QuickItem,Stock,MinStock,Unit,ExpiryDate) VALUES(@Code,@Barcode,@Name,@Category,@PurchasePrice,@RetailPrice,@WholesalePrice,@HalfWholesalePrice,@DozenPrice,@PiecesPerDozen,@QuickItem,@Stock,@MinStock,@Unit,@ExpiryDate)";
         db.Execute(itemSql, NativeCatalog.Items);
         db.Execute("INSERT INTO Parties(Code,Name,Type,Phone,Address,OpeningBalance,CreditLimit) VALUES(@Code,@Name,@Type,@Phone,@Address,@OpeningBalance,@CreditLimit)", new[]

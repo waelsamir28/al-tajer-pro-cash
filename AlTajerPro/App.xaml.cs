@@ -24,6 +24,30 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Any(arg => string.Equals(arg, "--self-test", StringComparison.OrdinalIgnoreCase)))
+        {
+            var exitCode = 3;
+            string result;
+            try
+            {
+                result = Database.SelfTest();
+                exitCode = result.Contains("Result: PASS", StringComparison.Ordinal) ? 0 : 2;
+            }
+            catch (Exception ex)
+            {
+                LogFatal(ex);
+                result = "Result: FAIL" + Environment.NewLine + ex;
+            }
+            try
+            {
+                Directory.CreateDirectory(Database.DataFolder);
+                File.WriteAllText(Path.Combine(Database.DataFolder, "selftest.txt"), result);
+            }
+            catch { }
+            Shutdown(exitCode);
+            return;
+        }
+
         if (e.Args.Any(arg => string.Equals(arg, "--repair", StringComparison.OrdinalIgnoreCase)))
         {
             string report;
