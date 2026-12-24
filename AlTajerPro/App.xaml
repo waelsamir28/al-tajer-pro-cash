@@ -1,0 +1,20 @@
+<Application x:Class="AlTajerPro.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShutdownMode="OnMainWindowClose">
+  <Application.Resources>
+    <FontFamily x:Key="CairoFont">pack://application:,,,/Fonts/Cairo-Regular.ttf#Cairo</FontFamily>
+    <SolidColorBrush x:Key="Petrol" Color="#1A6B8A" />
+    <SolidColorBrush x:Key="Workspace" Color="#F4F6F8" />
+    <SolidColorBrush x:Key="ActiveRow" Color="#B2EBF2" />
+    <sys:Double x:Key="AppFontSize" xmlns:sys="clr-namespace:System;assembly=mscorlib">12</sys:Double>
+    <FontWeight x:Key="AppFontWeight">Normal</FontWeight>
+    <Style TargetType="Window"><Setter Property="FontFamily" Value="{DynamicResource CairoFont}" /><Setter Property="FlowDirection" Value="RightToLeft" /><Setter Property="Background" Value="{DynamicResource Workspace}" /><Setter Property="FontSize" Value="{DynamicResource AppFontSize}" /><Setter Property="FontWeight" Value="{DynamicResource AppFontWeight}" /></Style>
+    <Style TargetType="UserControl"><Setter Property="FontFamily" Value="{DynamicResource CairoFont}" /><Setter Property="FlowDirection" Value="RightToLeft" /><Setter Property="Background" Value="{DynamicResource Workspace}" /><Setter Property="FontSize" Value="{DynamicResource AppFontSize}" /><Setter Property="FontWeight" Value="{DynamicResource AppFontWeight}" /></Style>
+    <Style TargetType="Button"><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Padding" Value="9,4" /><Setter Property="Margin" Value="2" /><Setter Property="Cursor" Value="Hand" /><Setter Property="Background" Value="#F7FAFB" /><Setter Property="BorderBrush" Value="#8FA5B1" /><Setter Property="BorderThickness" Value="1" /></Style>
+    <Style TargetType="TextBox"><Setter Property="TextAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Padding" Value="5,2" /><Setter Property="Margin" Value="2" /><Setter Property="BorderBrush" Value="#9FAFB9" /><Setter Property="MinHeight" Value="26" /></Style>
+    <Style TargetType="ComboBox"><Setter Property="Padding" Value="4,1" /><Setter Property="Margin" Value="2" /><Setter Property="MinHeight" Value="26" /></Style>
+    <Style TargetType="DataGrid"><Setter Property="GridLinesVisibility" Value="All" /><Setter Property="HorizontalGridLinesBrush" Value="#CCD6DC" /><Setter Property="VerticalGridLinesBrush" Value="#CCD6DC" /><Setter Property="BorderBrush" Value="#9FB2BD" /><Setter Property="RowBackground" Value="White" /><Setter Property="AlternatingRowBackground" Value="#F4F7F8" /><Setter Property="HeadersVisibility" Value="All" /><Setter Property="CanUserAddRows" Value="False" /><Setter Property="AutoGenerateColumns" Value="False" /><Setter Property="FontSize" Value="{DynamicResource AppFontSize}" /></Style>
+    <Style TargetType="DataGridCell"><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Padding" Value="4,2" /></Style>
+    <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#E2EAEE" /><Setter Property="Foreground" Value="#284B5D" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Padding" Value="5" /><Setter Property="BorderBrush" Value="#9EB1BB" /><Setter Property="BorderThickness" Value="0,0,1,1" /></Style>
+    <Style TargetType="DataGridRow"><Setter Property="MinHeight" Value="27" /><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource ActiveRow}" /><Setter Property="Foreground" Value="#123F51" /></Trigger></Style.Triggers></Style>
+    <Style TargetType="TabItem"><Setter Property="Padding" Value="10,4" /><Setter Property="Background" Value="#DCE5E9" /><Setter Property="BorderBrush" Value="#9BAEB8" /></Style>
+  </Application.Resources>
+</Application>

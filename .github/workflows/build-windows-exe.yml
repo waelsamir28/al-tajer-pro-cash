@@ -1,0 +1,79 @@
+name: Build AlTajerPro Windows EXE
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-windows-x64:
+    runs-on: windows-latest
+    env:
+      PROJECT: AlTajerPro/AlTajerPro.csproj
+      OUTPUT: artifacts/AlTajerPro
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Embed official Cairo font
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "AlTajerPro/Fonts" | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf" -OutFile "AlTajerPro/Fonts/Cairo-Regular.ttf"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/ofl/cairo/OFL.txt" -OutFile "AlTajerPro/Fonts/OFL.txt"
+          if ((Get-Item "AlTajerPro/Fonts/Cairo-Regular.ttf").Length -lt 50000) { throw "Cairo font download is invalid" }
+          $fonts = @{
+            "Tajawal.ttf" = "ofl/tajawal/Tajawal-Regular.ttf"
+            "Almarai.ttf" = "ofl/almarai/Almarai-Regular.ttf"
+            "IBMPlexSansArabic.ttf" = "ofl/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf"
+            "Changa.ttf" = "ofl/changa/Changa%5Bwght%5D.ttf"
+            "Amiri.ttf" = "ofl/amiri/Amiri-Regular.ttf"
+          }
+          foreach ($entry in $fonts.GetEnumerator()) { Invoke-WebRequest -Uri "https://raw.githubusercontent.com/google/fonts/main/$($entry.Value)" -OutFile "AlTajerPro/Fonts/$($entry.Key)" }
+
+      - name: Restore NuGet packages
+        run: dotnet restore "${{ env.PROJECT }}" --runtime win-x64
+
+      - name: Publish self-contained single-file executable
+        shell: pwsh
+        run: |
+          dotnet publish "${{ env.PROJECT }}" `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            --output "${{ env.OUTPUT }}" `
+            -p:PublishSingleFile=true `
+            -p:PublishReadyToRun=true `
+            -p:PublishTrimmed=false `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=embedded `
+            -p:Version=1.0.0
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "${{ env.OUTPUT }}/AlTajerPro.exe"
+          if (-not (Test-Path $exe)) { throw "AlTajerPro.exe was not produced" }
+          Get-Item $exe | Select-Object Name,Length,LastWriteTime
+
+      - name: Package developer key generator separately
+        shell: pwsh
+        run: Copy-Item "Keygen/AlTajerPro_Keygen.html" "${{ env.OUTPUT }}/AlTajerPro_Keygen_DEVELOPER_ONLY.html"
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AlTajerPro-win-x64-single-file
+          path: |
+            artifacts/AlTajerPro/AlTajerPro.exe
+            artifacts/AlTajerPro/AlTajerPro_Keygen_DEVELOPER_ONLY.html
+          if-no-files-found: error
+          retention-days: 30
